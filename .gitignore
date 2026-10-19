@@ -1,0 +1,12 @@
+# secrets: NEVER push these to GitHub
+.env
+credentials.json
+token*.json
+
+# local data
+*.db
+
+# python
+__pycache__/
+.venv/
+.pytest_cache/
