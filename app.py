@@ -5,6 +5,9 @@ import streamlit as st
 
 import calendar_client
 import db
+import replies
+from agents.style import get_style
+from gmail_client import is_no_reply
 from triage_run import run_triage
 
 PRIORITY_COLOR = {5: "#d93025", 4: "#f29900", 3: "#1a73e8", 2: "#80868b", 1: "#bdc1c6"}
@@ -13,6 +16,26 @@ TYPE_ICON = {"meeting": "📅", "deadline": "⏰", "task": "✅", "reply_needed"
 st.set_page_config(page_title="Inbox Copilot", page_icon="📬", layout="wide")
 st.title("📬 Inbox Copilot")
 db.init_db()
+
+# ---------------------------------------------------------------- Sidebar: your style
+with st.sidebar:
+    st.subheader("✍️ Your writing style")
+    style = get_style()
+    if style:
+        st.caption(f"**Greeting:** {style.greeting}  \n**Sign-off:** {style.sign_off}  \n"
+                   f"**Tone:** {style.tone}  \n**Length:** {style.length}")
+        if style.notes:
+            st.caption(f"**Habits:** {style.notes}")
+    else:
+        st.caption("Not learned yet. It is learned from your sent emails the first time "
+                   "you draft a reply.")
+    if st.button("Learn from my sent emails"):
+        with st.spinner("Reading your sent emails..."):
+            try:
+                replies.relearn_style()
+                st.rerun()
+            except Exception as error:
+                st.error(str(error))
 
 if st.button("Fetch & triage new emails", type="primary"):
     bar = st.progress(0.0, text="Starting...")
@@ -31,8 +54,44 @@ if st.button("Fetch & triage new emails", type="primary"):
         st.error(str(error))
 
 pending = db.get_actions("pending")
-inbox_tab, actions_tab, history_tab = st.tabs(
-    ["📥 Inbox", f"⚡ Pending actions ({len(pending)})", "🗂️ History"])
+open_drafts = db.get_replies("draft")
+inbox_tab, actions_tab, replies_tab, history_tab = st.tabs(
+    ["📥 Inbox", f"⚡ Pending actions ({len(pending)})", f"✍️ Replies ({len(open_drafts)})",
+     "🗂️ History"])
+
+
+def reply_editor(email_id: str, key: str) -> None:
+    """Edit a draft, ask the AI to change it, save it to Gmail drafts, or discard it."""
+    reply = db.get_reply(email_id)
+    if not reply or reply["status"] == "discarded":
+        return
+    if reply["status"] == "saved":
+        st.success(f"Saved in Gmail drafts. [Open drafts]({replies.GMAIL_DRAFTS_URL})")
+        return
+    text = st.text_area("Your reply (edit freely)", reply["body"], height=200,
+                        key=f"{key}-text-{email_id}")
+    change = st.text_input("Ask the AI to change it (optional)",
+                           placeholder="e.g. make it shorter, say I'm free on Friday",
+                           key=f"{key}-chg-{email_id}")
+    b1, b2, b3, _ = st.columns([2, 1, 1, 3])
+    if b1.button("💾 Save to Gmail drafts", key=f"{key}-save-{email_id}", type="primary"):
+        try:
+            replies.save_to_gmail(email_id, text)
+            st.toast("Saved to Gmail drafts. Nothing was sent.")
+            st.rerun()
+        except Exception as error:
+            st.error(f"Could not save the draft: {error}")
+    if b2.button("🔁 Rewrite", key=f"{key}-redo-{email_id}"):
+        with st.spinner("Rewriting..."):
+            try:
+                replies.make_draft(email_id, change)
+                st.session_state.pop(f"{key}-text-{email_id}", None)  # show the new text
+                st.rerun()
+            except Exception as error:
+                st.error(str(error))
+    if b3.button("Discard", key=f"{key}-del-{email_id}"):
+        db.save_reply(email_id, text, status="discarded")
+        st.rerun()
 
 
 # ---------------------------------------------------------------- Inbox
@@ -60,6 +119,21 @@ with inbox_tab:
                 )
                 left.write(e["summary"])
                 left.caption(f"Why: {e['reason']}")
+
+                reply = db.get_reply(e["id"])
+                if is_no_reply(e["sender"]):
+                    pass  # automated sender: replying would go nowhere
+                elif reply is None or reply["status"] == "discarded":
+                    if left.button("✍️ Draft reply", key=f"draft-{e['id']}"):
+                        with st.spinner("Writing a reply in your style..."):
+                            try:
+                                replies.make_draft(e["id"])
+                                st.rerun()
+                            except Exception as error:
+                                st.error(str(error))
+                else:
+                    with left:
+                        reply_editor(e["id"], "inbox")
 
                 # Feedback: was the priority right? Used in Phase 4 (learning your priorities).
                 if e["vote"] is None:
@@ -130,6 +204,19 @@ with actions_tab:
             if b2.button("Reject", key=f"no-{aid}"):
                 db.update_action(aid, status="rejected")
                 st.rerun()
+
+
+# ---------------------------------------------------------------- Replies
+with replies_tab:
+    st.caption("Replies are only saved as Gmail DRAFTS. Inbox Copilot never sends email.")
+    all_replies = [r for r in db.get_replies() if r["status"] != "discarded"]
+    if not all_replies:
+        st.info("No drafts yet. Click ✍️ Draft reply on an email in the Inbox tab.")
+    for r in all_replies:
+        with st.container(border=True):
+            st.markdown(f"**{r['subject']}**  \n<small>to {r['sender']}</small>",
+                        unsafe_allow_html=True)
+            reply_editor(r["email_id"], "replies")
 
 
 # ---------------------------------------------------------------- History

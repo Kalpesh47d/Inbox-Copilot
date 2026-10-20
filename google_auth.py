@@ -1,4 +1,5 @@
 """Google sign-in shared by Gmail and Calendar. One token.json for both."""
+# Note: gmail.compose technically allows sending, but this app only ever calls drafts.create().
 import os
 
 from google.auth.transport.requests import Request
@@ -10,6 +11,7 @@ from config import GMAIL_ADDRESS
 SCOPES = [
     "https://www.googleapis.com/auth/gmail.readonly",    # read mail (never send/delete)
     "https://www.googleapis.com/auth/calendar.events",   # create events you approve
+    "https://www.googleapis.com/auth/gmail.compose",     # save reply DRAFTS you approve
 ]
 TOKEN_PATH = "token.json"
 
@@ -24,7 +26,7 @@ def get_credentials() -> Credentials:
     if os.path.exists(TOKEN_PATH):
         creds = Credentials.from_authorized_user_file(TOKEN_PATH)
         if not creds.has_scopes(SCOPES):
-            print("[auth] New permissions needed (Calendar). Opening browser to sign in...")
+            print("[auth] New permissions needed (Calendar / Gmail drafts). Opening browser to sign in...")
             creds = None
 
     if creds and creds.expired and creds.refresh_token:

@@ -1,4 +1,4 @@
-"""SQLite storage: triaged emails, your feedback, and extracted actions."""
+"""SQLite storage: emails, feedback, actions, reply drafts and settings."""
 import sqlite3
 from contextlib import closing
 
@@ -39,6 +39,17 @@ def init_db() -> None:
             created_at TEXT DEFAULT CURRENT_TIMESTAMP,
             UNIQUE(email_id, title)          -- no duplicate actions
         );
+        CREATE TABLE IF NOT EXISTS settings (
+            key TEXT PRIMARY KEY, value TEXT,
+            updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS replies (
+            email_id TEXT PRIMARY KEY REFERENCES emails(id),   -- one draft per email
+            body TEXT,
+            status TEXT DEFAULT 'draft',    -- draft / saved / discarded
+            gmail_draft_id TEXT,
+            updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
         """)
         # Migration: databases from Phase 1 don't have this column yet.
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(emails)")}
@@ -62,6 +73,12 @@ def save_email(email: dict, triage) -> None:
             (email["id"], email["sender"], email["subject"], email["date"], email["snippet"],
              email["timestamp"], triage.priority, triage.category, triage.summary, triage.reason),
         )
+
+
+def get_email(email_id: str) -> dict | None:
+    with closing(_connect()) as conn:
+        row = conn.execute("SELECT * FROM emails WHERE id = ?", (email_id,)).fetchone()
+        return dict(row) if row else None
 
 
 def get_emails() -> list[dict]:
@@ -130,3 +147,44 @@ def update_action(action_id: int, **fields) -> None:
     assignments = ", ".join(f"{k} = ?" for k in fields)
     with closing(_connect()) as conn, conn:
         conn.execute(f"UPDATE actions SET {assignments} WHERE id = ?", (*fields.values(), action_id))
+
+
+# ---------- settings (e.g. your writing-style profile) ----------
+
+def get_setting(key: str) -> str | None:
+    with closing(_connect()) as conn:
+        row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+        return row["value"] if row else None
+
+
+def set_setting(key: str, value: str) -> None:
+    with closing(_connect()) as conn, conn:
+        conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, value))
+
+
+# ---------- reply drafts ----------
+
+def get_reply(email_id: str) -> dict | None:
+    with closing(_connect()) as conn:
+        row = conn.execute("SELECT * FROM replies WHERE email_id = ?", (email_id,)).fetchone()
+        return dict(row) if row else None
+
+
+def save_reply(email_id: str, body: str, status: str = "draft", gmail_draft_id: str = "") -> None:
+    with closing(_connect()) as conn, conn:
+        conn.execute(
+            """INSERT OR REPLACE INTO replies (email_id, body, status, gmail_draft_id, updated_at)
+               VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)""",
+            (email_id, body, status, gmail_draft_id),
+        )
+
+
+def get_replies(status: str | None = None) -> list[dict]:
+    query = """SELECT r.*, e.subject, e.sender FROM replies r
+               JOIN emails e ON e.id = r.email_id"""
+    params: tuple = ()
+    if status:
+        query += " WHERE r.status = ?"
+        params = (status,)
+    with closing(_connect()) as conn:
+        return [dict(r) for r in conn.execute(query + " ORDER BY r.updated_at DESC", params)]

@@ -90,3 +90,65 @@ def read_body(service: Any, email_id: str) -> str:
         if html_part:
             text = html_to_text(html_part)
     return clean_text(text or msg.get("snippet", ""))[:MAX_BODY_CHARS]
+
+
+# ---------- Phase 3: sent mail (for style) and drafts ----------
+
+def list_sent_bodies(service: Any, count: int = 6) -> list[str]:
+    """Your own recent sent emails as clean text, so the AI can copy your writing style."""
+    resp = service.users().messages().list(userId="me", labelIds=["SENT"],
+                                           maxResults=count * 2).execute()
+    bodies = []
+    for m in resp.get("messages", []):
+        text = read_body(service, m["id"])
+        if len(text) > 30:  # skip empty or one-word mails
+            bodies.append(text[:600])
+        if len(bodies) >= count:
+            break
+    return bodies
+
+
+def get_reply_meta(service: Any, email_id: str) -> dict[str, str]:
+    """Headers needed to reply inside the same Gmail conversation (thread)."""
+    msg = service.users().messages().get(
+        userId="me", id=email_id, format="metadata",
+        metadataHeaders=["From", "Reply-To", "Subject", "Message-ID", "References"]).execute()
+    headers = msg.get("payload", {}).get("headers", [])
+    return {
+        "thread_id": msg.get("threadId", ""),
+        "to": _header(headers, "Reply-To") or _header(headers, "From"),
+        "subject": _header(headers, "Subject"),
+        "message_id": _header(headers, "Message-ID"),
+        "references": _header(headers, "References"),
+    }
+
+
+def build_reply_raw(meta: dict[str, str], body: str) -> str:
+    """Build the reply as a raw email (base64url), threaded under the original message."""
+    from email.mime.text import MIMEText
+
+    subject = meta["subject"]
+    if not subject.lower().startswith("re:"):
+        subject = f"Re: {subject}"
+    message = MIMEText(body, "plain", "utf-8")
+    message["To"] = meta["to"]
+    message["Subject"] = subject
+    if meta.get("message_id"):
+        message["In-Reply-To"] = meta["message_id"]
+        message["References"] = f"{meta.get('references', '')} {meta['message_id']}".strip()
+    return base64.urlsafe_b64encode(message.as_bytes()).decode()
+
+
+def create_draft(service: Any, email_id: str, body: str) -> str:
+    """Save a reply as a Gmail DRAFT (never sends). Returns the draft id."""
+    meta = get_reply_meta(service, email_id)
+    draft = service.users().drafts().create(
+        userId="me",
+        body={"message": {"raw": build_reply_raw(meta, body), "threadId": meta["thread_id"]}},
+    ).execute()
+    return draft["id"]
+
+
+def is_no_reply(address: str) -> bool:
+    """Replying to noreply@... addresses goes nowhere, so we don't offer it."""
+    return bool(re.search(r"no-?reply|do-?not-?reply|mailer-daemon|notifications?@", address, re.I))
