@@ -19,7 +19,8 @@ def _extract_json(text: str) -> str:
     return match.group(0) if match else text
 
 
-def call_llm(system: str, user: str, schema: Type[T], model: str = OLLAMA_MODEL) -> T | None:
+def call_llm(system: str, user: str, schema: Type[T], model: str = OLLAMA_MODEL,
+             max_tokens: int = 600) -> T | None:
     """Ask the model for JSON matching `schema`. Retry once; return None if it still fails.
 
     Why a schema: Ollama forces the output into this exact JSON shape, so small models
@@ -32,7 +33,7 @@ def call_llm(system: str, user: str, schema: Type[T], model: str = OLLAMA_MODEL)
             messages=messages,
             format=schema.model_json_schema(),
             # 4096 keeps qwen3:4b fully on a 4 GB GPU; 8192 spills into RAM and gets very slow
-            options={"temperature": 0, "num_ctx": 4096, "num_predict": 600},
+            options={"temperature": 0, "num_ctx": 4096, "num_predict": max_tokens},
             keep_alive="30m",  # keep the model loaded between emails
             think=False,       # Qwen3's "thinking" mode is slow; not needed here
             stream=False,

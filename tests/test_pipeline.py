@@ -25,6 +25,7 @@ def test_pipeline(tmp_path, monkeypatch):
     monkeypatch.setattr(triage_run, "list_inbox", lambda s, n: fake_inbox)
     monkeypatch.setattr(triage_run, "read_body", lambda s, i: "body text")
     monkeypatch.setattr(triage_run, "check_ollama", lambda: None)
+    monkeypatch.setattr(triage_run, "extract_actions", lambda *a: [])  # tested separately
 
     answers = iter([
         "not json",  # first attempt fails -> retry must kick in
@@ -35,13 +36,13 @@ def test_pipeline(tmp_path, monkeypatch):
     ])
     monkeypatch.setattr(llm._client, "chat", lambda **kw: NS(message=NS(content=next(answers))))
 
-    assert triage_run.run_triage() == (2, 0)
+    assert triage_run.run_triage() == (2, 0, 0)
     rows = db.get_emails()
     assert [r["priority"] for r in rows] == [5, 1]  # sorted by priority
 
     db.save_feedback("1", 1)
     assert db.get_emails()[0]["vote"] == 1
-    assert triage_run.run_triage() == (0, 0)  # already triaged emails are skipped
+    assert triage_run.run_triage() == (0, 0, 0)  # already triaged emails are skipped
 
 
 def test_html_email_is_cleaned():

@@ -5,33 +5,15 @@ import os
 import re
 from typing import Any
 
-from google.auth.transport.requests import Request
-from google.oauth2.credentials import Credentials
-from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 
 from config import GMAIL_ADDRESS, MAX_BODY_CHARS
-
-SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
-TOKEN_PATH = "token.json"
+from google_auth import TOKEN_PATH, get_credentials
 
 
 def get_service() -> Any:
-    """Sign in once in the browser; after that the saved token.json is reused."""
-    creds = None
-    if os.path.exists(TOKEN_PATH):
-        creds = Credentials.from_authorized_user_file(TOKEN_PATH, SCOPES)
-    if not creds or not creds.valid:
-        if creds and creds.expired and creds.refresh_token:
-            creds.refresh(Request())
-        else:
-            flow = InstalledAppFlow.from_client_secrets_file("credentials.json", SCOPES)
-            creds = flow.run_local_server(port=0, prompt="select_account",
-                                          login_hint=GMAIL_ADDRESS or None)
-        with open(TOKEN_PATH, "w", encoding="utf-8") as f:
-            f.write(creds.to_json())
-
-    service = build("gmail", "v1", credentials=creds)
+    """Gmail API client using the shared Google sign-in (see google_auth.py)."""
+    service = build("gmail", "v1", credentials=get_credentials())
     actual = service.users().getProfile(userId="me").execute().get("emailAddress", "")
     if GMAIL_ADDRESS and actual.casefold() != GMAIL_ADDRESS.casefold():
         os.remove(TOKEN_PATH)

@@ -49,7 +49,9 @@ priority:
 1 = ignore (promotions, ads, spam)
 
 category: one of personal, work, finance, updates, promo, suspicious
-(suspicious = asks for passwords, OTPs, money, or has a fake-looking sender).
+(suspicious = phishing or scams: asks for passwords, OTPs or money, or the sender's
+domain does not match the company it claims to be. A REAL security notice from the
+company's own domain, e.g. accounts.google.com or openai.com, is 'updates', not suspicious.)
 
 summary: what the email is really about, in YOUR OWN words, with key names,
 amounts and dates. Do not copy the first line or greeting.

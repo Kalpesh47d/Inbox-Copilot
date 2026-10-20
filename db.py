@@ -1,8 +1,11 @@
-"""SQLite storage: triaged emails and your thumbs up/down feedback."""
+"""SQLite storage: triaged emails, your feedback, and extracted actions."""
 import sqlite3
 from contextlib import closing
 
 from config import DB_PATH
+
+ACTION_CATEGORIES_SKIPPED = ("promo", "suspicious")  # never extract actions from these
+MIN_PRIORITY_FOR_ACTIONS = 3
 
 
 def _connect() -> sqlite3.Connection:
@@ -26,8 +29,24 @@ def init_db() -> None:
             vote INTEGER,              -- +1 = correct, -1 = wrong
             created_at TEXT DEFAULT CURRENT_TIMESTAMP
         );
+        CREATE TABLE IF NOT EXISTS actions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            email_id TEXT REFERENCES emails(id),
+            type TEXT, title TEXT, date TEXT, time TEXT,
+            duration_minutes INTEGER, details TEXT, confidence REAL,
+            status TEXT DEFAULT 'pending',   -- pending / done / rejected / failed
+            result TEXT,                     -- calendar link, or error message
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(email_id, title)          -- no duplicate actions
+        );
         """)
+        # Migration: databases from Phase 1 don't have this column yet.
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(emails)")}
+        if "actions_checked" not in columns:
+            conn.execute("ALTER TABLE emails ADD COLUMN actions_checked INTEGER DEFAULT 0")
 
+
+# ---------- emails ----------
 
 def is_triaged(email_id: str) -> bool:
     with closing(_connect()) as conn:
@@ -57,3 +76,57 @@ def save_feedback(email_id: str, vote: int) -> None:
     with closing(_connect()) as conn, conn:
         conn.execute("INSERT OR REPLACE INTO feedback (email_id, vote) VALUES (?, ?)",
                      (email_id, vote))
+
+
+# ---------- actions ----------
+
+def emails_needing_actions() -> list[dict]:
+    """Important emails we haven't checked for actions yet (includes old Phase 1 emails)."""
+    with closing(_connect()) as conn:
+        rows = conn.execute(
+            f"""SELECT * FROM emails
+                WHERE actions_checked = 0 AND priority >= ?
+                  AND category NOT IN ({",".join("?" * len(ACTION_CATEGORIES_SKIPPED))})
+                ORDER BY timestamp DESC""",
+            (MIN_PRIORITY_FOR_ACTIONS, *ACTION_CATEGORIES_SKIPPED),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def save_actions(email_id: str, actions: list) -> int:
+    """Store extracted actions as 'pending' and mark the email as checked."""
+    with closing(_connect()) as conn, conn:
+        before = conn.total_changes
+        for a in actions:
+            conn.execute(
+                """INSERT OR IGNORE INTO actions
+                   (email_id, type, title, date, time, duration_minutes, details, confidence)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (email_id, a.type, a.title, a.date, a.time, a.duration_minutes,
+                 a.details, a.confidence),
+            )
+        added = conn.total_changes - before
+        conn.execute("UPDATE emails SET actions_checked = 1 WHERE id = ?", (email_id,))
+        return added
+
+
+def get_actions(status: str | None = None) -> list[dict]:
+    query = """SELECT a.*, e.subject AS email_subject, e.sender AS email_sender
+               FROM actions a JOIN emails e ON e.id = a.email_id"""
+    params: tuple = ()
+    if status:
+        query += " WHERE a.status = ?"
+        params = (status,)
+    query += " ORDER BY CASE WHEN a.date = '' THEN 1 ELSE 0 END, a.date, a.time"
+    with closing(_connect()) as conn:
+        return [dict(r) for r in conn.execute(query, params).fetchall()]
+
+
+def update_action(action_id: int, **fields) -> None:
+    allowed = {"title", "date", "time", "details", "status", "result", "type"}
+    fields = {k: v for k, v in fields.items() if k in allowed}
+    if not fields:
+        return
+    assignments = ", ".join(f"{k} = ?" for k in fields)
+    with closing(_connect()) as conn, conn:
+        conn.execute(f"UPDATE actions SET {assignments} WHERE id = ?", (*fields.values(), action_id))
