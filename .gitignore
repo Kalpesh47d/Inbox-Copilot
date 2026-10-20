@@ -10,3 +10,6 @@ token*.json
 __pycache__/
 .venv/
 .pytest_cache/
+
+# your private evaluation results (sample results are fine to share)
+eval/results_mine.csv

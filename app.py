@@ -55,9 +55,9 @@ if st.button("Fetch & triage new emails", type="primary"):
 
 pending = db.get_actions("pending")
 open_drafts = db.get_replies("draft")
-inbox_tab, actions_tab, replies_tab, history_tab = st.tabs(
+inbox_tab, actions_tab, replies_tab, history_tab, labels_tab = st.tabs(
     ["📥 Inbox", f"⚡ Pending actions ({len(pending)})", f"✍️ Replies ({len(open_drafts)})",
-     "🗂️ History"])
+     "🗂️ History", "🧪 Labels & accuracy"])
 
 
 def reply_editor(email_id: str, key: str) -> None:
@@ -100,11 +100,14 @@ with inbox_tab:
     if not emails:
         st.info("No emails yet. Click the button above.")
     else:
-        col1, col2 = st.columns(2)
-        min_priority = col1.slider("Minimum priority", 1, 5, 3)
+        col1, col2, col3 = st.columns([2, 3, 2])
+        min_priority = col1.slider("Minimum priority", 1, 5, 1)
         categories = sorted({e["category"] for e in emails})
         chosen = col2.multiselect("Categories", categories, default=categories)
+        order = col3.radio("Sort by", ["Newest first", "Priority"], horizontal=True)
         shown = [e for e in emails if e["priority"] >= min_priority and e["category"] in chosen]
+        if order == "Newest first":
+            shown.sort(key=lambda e: e["timestamp"], reverse=True)
         st.caption(f"Showing {len(shown)} of {len(emails)} emails")
 
         for e in shown:
@@ -236,3 +239,46 @@ with history_tab:
             if st.button("Retry", key=f"retry-{a['id']}"):
                 db.update_action(a["id"], status="pending", result="")
                 st.rerun()
+
+
+# ---------------------------------------------------------------- Labels & accuracy (Phase 6)
+with labels_tab:
+    from pathlib import Path
+
+    CATEGORIES = ["personal", "work", "finance", "updates", "promo", "suspicious"]
+    emails = sorted(db.get_emails(), key=lambda e: e["timestamp"], reverse=True)
+    labeled = {e["id"] for e in db.get_labeled_emails()}
+    st.markdown(f"**{len(labeled)} of {len(emails)} emails labeled.** "
+                "Set the priority and category *you* think is right. 👍 in the Inbox also counts "
+                "as a label. Aim for 30+ labels, then run the evaluation.")
+    st.progress(len(labeled) / len(emails) if emails else 0.0)
+    only_unlabeled = st.toggle("Show only unlabeled", value=True)
+
+    for e in emails:
+        if only_unlabeled and e["id"] in labeled:
+            continue
+        label = db.get_label(e["id"])
+        with st.container(border=True):
+            st.markdown(f"**{e['subject']}**  \n<small>{e['sender']} · model said "
+                        f"**P{e['priority']} {e['category']}**</small>", unsafe_allow_html=True)
+            st.caption(e["summary"])
+            c1, c2, c3 = st.columns([2, 2, 1])
+            pr = c1.selectbox("Correct priority", [5, 4, 3, 2, 1],
+                              index=[5, 4, 3, 2, 1].index(label["priority"] if label else e["priority"]),
+                              key=f"lp-{e['id']}")
+            current_cat = label["category"] if label else e["category"]
+            cat = c2.selectbox("Correct category", CATEGORIES,
+                               index=CATEGORIES.index(current_cat) if current_cat in CATEGORIES else 0,
+                               key=f"lc-{e['id']}")
+            if c3.button("Save label", key=f"ls-{e['id']}"):
+                db.save_label(e["id"], pr, cat)
+                st.rerun()
+
+    st.divider()
+    st.subheader("Latest evaluation report")
+    st.code("python -m eval.run_eval --set both", language="powershell")
+    report = Path("eval/report.md")
+    if report.exists():
+        st.markdown(report.read_text(encoding="utf-8"), unsafe_allow_html=True)
+    else:
+        st.caption("No report yet. Run the command above in the VS Code terminal.")

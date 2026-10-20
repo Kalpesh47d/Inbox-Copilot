@@ -74,8 +74,9 @@ def html_to_text(raw: str) -> str:
 def clean_text(text: str) -> str:
     """Remove quoted replies, long links and extra spaces so the model sees real content."""
     text = re.split(r"\n\s*On .{5,120} wrote:|\n-{2,}\s*Original Message|\n>+ ", text)[0]
-    text = re.sub(r"https?://\S+", "[link]", text)
-    text = re.sub(r"(\[link\]\s*){2,}", "[link] ", text)
+    # keep only the link's domain: short for the model, but still useful for phishing checks
+    text = re.sub(r"https?://([^/\s?#]+)\S*", r"[link: \1]", text)
+    text = re.sub(r"(\[link: [^\]]+\]\s*){3,}", "[links] ", text)
     text = re.sub(r"[ \t‌​\xa0]+", " ", text)
     return re.sub(r"\n\s*\n+", "\n", text).strip()
 
@@ -151,4 +152,5 @@ def create_draft(service: Any, email_id: str, body: str) -> str:
 
 def is_no_reply(address: str) -> bool:
     """Replying to noreply@... addresses goes nowhere, so we don't offer it."""
-    return bool(re.search(r"no-?reply|do-?not-?reply|mailer-daemon|notifications?@", address, re.I))
+    from agents.signals import is_no_reply as _is_no_reply
+    return _is_no_reply(address)

@@ -8,6 +8,7 @@ from pydantic import BaseModel, ValidationError
 from config import OLLAMA_HOST, OLLAMA_MODEL
 
 T = TypeVar("T", bound=BaseModel)
+DEFAULT_MODEL = OLLAMA_MODEL  # eval/run_eval.py can switch this to compare models
 # timeout: never wait forever. First call can be slow while the model loads into the GPU.
 _client = Client(host=OLLAMA_HOST, timeout=180)
 
@@ -19,13 +20,14 @@ def _extract_json(text: str) -> str:
     return match.group(0) if match else text
 
 
-def call_llm(system: str, user: str, schema: Type[T], model: str = OLLAMA_MODEL,
+def call_llm(system: str, user: str, schema: Type[T], model: str | None = None,
              max_tokens: int = 600) -> T | None:
     """Ask the model for JSON matching `schema`. Retry once; return None if it still fails.
 
     Why a schema: Ollama forces the output into this exact JSON shape, so small models
     can't ramble. Why temperature 0: we want the same answer every time, not creativity.
     """
+    model = model or DEFAULT_MODEL
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     for attempt in range(1, 3):
         response = _client.chat(
@@ -48,8 +50,9 @@ def call_llm(system: str, user: str, schema: Type[T], model: str = OLLAMA_MODEL,
     return None
 
 
-def check_ollama(model: str = OLLAMA_MODEL) -> None:
+def check_ollama(model: str | None = None) -> None:
     """Fail early with a clear message if Ollama isn't running or the model is missing."""
+    model = model or DEFAULT_MODEL
     try:
         _client.show(model)
     except Exception as error:

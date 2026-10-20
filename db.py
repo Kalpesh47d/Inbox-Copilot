@@ -43,6 +43,11 @@ def init_db() -> None:
             key TEXT PRIMARY KEY, value TEXT,
             updated_at TEXT DEFAULT CURRENT_TIMESTAMP
         );
+        CREATE TABLE IF NOT EXISTS labels (
+            email_id TEXT PRIMARY KEY REFERENCES emails(id),   -- your "true" answer for eval
+            priority INTEGER, category TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
         CREATE TABLE IF NOT EXISTS replies (
             email_id TEXT PRIMARY KEY REFERENCES emails(id),   -- one draft per email
             body TEXT,
@@ -93,6 +98,9 @@ def save_feedback(email_id: str, vote: int) -> None:
     with closing(_connect()) as conn, conn:
         conn.execute("INSERT OR REPLACE INTO feedback (email_id, vote) VALUES (?, ?)",
                      (email_id, vote))
+        if vote > 0:  # 👍 = the model was right, so its answer becomes the label
+            conn.execute("""INSERT OR IGNORE INTO labels (email_id, priority, category)
+                            SELECT id, priority, category FROM emails WHERE id = ?""", (email_id,))
 
 
 # ---------- actions ----------
@@ -188,3 +196,26 @@ def get_replies(status: str | None = None) -> list[dict]:
         params = (status,)
     with closing(_connect()) as conn:
         return [dict(r) for r in conn.execute(query + " ORDER BY r.updated_at DESC", params)]
+
+
+# ---------- labels (Phase 6: your ground truth for evaluation) ----------
+
+def save_label(email_id: str, priority: int, category: str) -> None:
+    with closing(_connect()) as conn, conn:
+        conn.execute("INSERT OR REPLACE INTO labels (email_id, priority, category) VALUES (?, ?, ?)",
+                     (email_id, priority, category))
+
+
+def get_labeled_emails() -> list[dict]:
+    with closing(_connect()) as conn:
+        rows = conn.execute("""
+            SELECT e.*, l.priority AS label_priority, l.category AS label_category
+            FROM labels l JOIN emails e ON e.id = l.email_id
+            ORDER BY e.timestamp DESC""").fetchall()
+        return [dict(r) for r in rows]
+
+
+def get_label(email_id: str) -> dict | None:
+    with closing(_connect()) as conn:
+        row = conn.execute("SELECT * FROM labels WHERE email_id = ?", (email_id,)).fetchone()
+        return dict(row) if row else None
