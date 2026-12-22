@@ -69,7 +69,24 @@ flowchart LR
 - **Rules where rules are better.** Phishing detection and "scams are never urgent" live in code, not in the prompt.
 - **Fits a 4 GB GPU.** The model reads at most 4,096 tokens at a time (`num_ctx`), so it stays fully on the GPU; 8,192 spilled into normal RAM and was about 5× slower. Bodies are cleaned and truncated to 2,000 characters, and the model is kept loaded between emails.
 
+## Autopilot: a manager agent that runs the others
+
+`python orchestrator.py --dry-run` (or the 🤖 button in the app) handles each new email with no clicks:
+
+```
+triage → manager picks → actions → manager picks → reply ⇄ reviewer → Gmail draft
+                              └→ facts message ──────────↗   └→ "fix this" message ─↗
+```
+
+- **The LLM chooses, code constrains.** `agents/router.py` first lists the legal next steps (scams, no-reply senders, promos and already-handled emails can never reach "reply"). The model picks among those; with one legal step it isn't even called.
+- **Agents talk by messages** on a shared per-email state (`agents/state.py`): the reply agent asks for the dates first, the actions agent hands over facts, the reviewer sends back "fix this" until it approves (max 2 rewrites).
+- **Failures have a defined outcome.** Transient errors retry with backoff; 3 in a row stop the run (circuit breaker); a failing agent is skipped and never retried within the email; a failed email is retried on the next run, then parked as `needs_human` after 3 tries. Everything is traced in the `agent_runs` table.
+- **Autonomy limits:** it still never sends. Drafts go to Gmail Drafts only after the reviewer approved; otherwise they wait in the Replies tab. Calendar events are created only for dated meetings/deadlines from P4+ emails with confidence ≥ 0.8 (`AUTO_CALENDAR_MIN_CONF`) in the next 365 days; lower-priority ones wait in Pending actions. Dates and times must appear in the email text (code checks them, not the model); an unsupported time becomes an all-day event and an unsupported date is removed. The event id is derived from title + date, so duplicate emails (or the manual Approve button) can't create duplicate events, and an event you deleted is not re-added by autopilot.
+- **Scope and locking:** autopilot looks at the newest 30 emails from the last 3 days only, and a lock file stops two runs at once. Turn either off with `AUTO_DRAFTS=false` / `AUTO_CALENDAR=false` in `.env`.
+
 ## Safety
+
+> With autopilot on, the "nothing is written without a click" rule below applies only to the manual flow. Autopilot's limits are listed above.
 
 - **Human in the loop:** nothing is written to Calendar or Gmail without a click.
 - **It never sends email.** It only calls `drafts.create()`; you press Send in Gmail yourself.
@@ -94,7 +111,7 @@ copy .env.example .env        # then set GMAIL_ADDRESS and USER_NAME
 ```
 
 ```powershell
-pytest -q                     # 19 tests, no internet needed
+pytest -q                     # 50 tests, no internet needed
 python triage_run.py          # first run opens Google sign-in
 streamlit run app.py          # open the app
 ```
@@ -122,25 +139,39 @@ agents/
   reply.py       reply drafts in your style
   style.py       learns your style from sent mail
   signals.py     rule-based hints: sender type, phishing signs
+  router.py      manager agent: which agent runs next (code limits the choices)
+  reviewer.py    checks reply drafts and sends feedback back to the reply agent
+  dates.py       checks dates/times from the model against the email text
+  state.py       shared per-email state and messages between agents
+  errors.py      retry / skip / stop decisions for every kind of error
 eval/
   sample_emails.json   30 labelled benchmark emails
   metrics.py           accuracy, precision/recall/F1, latency
   run_eval.py          runs the agents and writes the report
 app.py           Streamlit UI (Inbox, Actions, Replies, History, Labels)
-triage_run.py    fetch → triage → actions pipeline
+triage_run.py    fetch → triage → actions pipeline (manual mode)
+orchestrator.py  autopilot: manager agent, retries, safety policies (python orchestrator.py [--dry-run])
 llm.py           one validated call_llm() helper for all agents
 gmail_client.py  Gmail read, threading, drafts
 calendar_client.py, google_auth.py, db.py, replies.py, config.py
-tests/           19 pytest tests with a mocked LLM and mocked Gmail
+tests/           50 pytest tests with a mocked LLM, Gmail and Calendar
 check_mail.py    debug helper: where did that email go?
 ```
 
-## Limitations and next steps
+## Status
 
-- **Action extraction is the weakest part** (60% precision / 69% recall, with 6 made-up actions on the benchmark). Next: few-shot examples and a validation pass that checks every date appears in the email.
-- **Learn priorities from 👍/👎 feedback**, for example by adjusting the score for each sender.
-- **Daily Telegram brief**, and an **MCP server** that exposes the Gmail tools to any AI client.
-- **A larger benchmark**, so the scores have narrower error bars. Run-to-run noise is about ±5 points.
+**Done**
+- Triage, actions, style and reply agents, a Streamlit app, and an evaluation suite (Phases 1-6).
+- **Autopilot:** a manager agent routes each email, agents message each other (reply ⇄ reviewer), and every failure has a defined outcome. Tested with fake and real mail, including scams, prompt injection, hard-wrapped emails and duplicate emails.
+- Live-verified: Gmail drafts saved in the right thread, Calendar events created once (duplicate-proof), nothing sent.
+
+**Remaining**
+- **Scheduling:** autopilot runs only when you start it. For hands-off use, run `python orchestrator.py` every ~15 minutes (e.g. Windows Task Scheduler).
+- **You still press Send,** by design. Read drafts first: the reviewer is a 4B model and misses some invented claims (e.g. "it runs fine on X" when only you know).
+- **Action extraction is still the weakest part** (60% precision / 69% recall on the original benchmark; not re-measured since the date/time checks were added). Next: re-run `python -m eval.run_eval`.
+- **The manager is only measured by example,** not by a labelled routing benchmark.
+- Duplicates are caught only for the same title on the same day; differently worded copies of one event can still create two events.
+- Learn priorities from 👍/👎 feedback, a daily Telegram brief, and an MCP server for the Gmail tools.
 
 ## Tech stack
 

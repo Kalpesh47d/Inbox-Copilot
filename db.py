@@ -2,7 +2,7 @@
 import sqlite3
 from contextlib import closing
 
-from config import DB_PATH
+from config import DB_PATH, MAX_JOB_ATTEMPTS
 
 ACTION_CATEGORIES_SKIPPED = ("promo", "suspicious")  # never extract actions from these
 MIN_PRIORITY_FOR_ACTIONS = 3
@@ -54,6 +54,18 @@ def init_db() -> None:
             status TEXT DEFAULT 'draft',    -- draft / saved / discarded
             gmail_draft_id TEXT,
             updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS jobs (          -- autopilot: one row per email it has handled
+            email_id TEXT PRIMARY KEY,             -- no FK: a failed triage has no emails row
+            status TEXT,                           -- done / retry / needs_human
+            attempts INTEGER DEFAULT 0,
+            last_error TEXT,
+            updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS agent_runs (    -- the trace: every agent step, for debugging
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            email_id TEXT, step INTEGER, agent TEXT, ok INTEGER, seconds REAL, detail TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
         );
         """)
         # Migration: databases from Phase 1 don't have this column yet.
@@ -219,3 +231,51 @@ def get_label(email_id: str) -> dict | None:
     with closing(_connect()) as conn:
         row = conn.execute("SELECT * FROM labels WHERE email_id = ?", (email_id,)).fetchone()
         return dict(row) if row else None
+
+
+# ---------- autopilot: jobs (what happened to each email) and the agent trace ----------
+
+def job_should_run(email_id: str) -> bool:
+    """New emails and emails waiting for a retry. 'done' and 'needs_human' are left alone."""
+    with closing(_connect()) as conn:
+        row = conn.execute("SELECT status, attempts FROM jobs WHERE email_id = ?",
+                           (email_id,)).fetchone()
+    return row is None or (row["status"] == "retry" and row["attempts"] < MAX_JOB_ATTEMPTS)
+
+
+def record_job(email_id: str, status: str, error: str = "") -> str:
+    """Save the outcome. Too many failed tries turns 'retry' into 'needs_human'. Returns the final status."""
+    with closing(_connect()) as conn, conn:
+        row = conn.execute("SELECT attempts FROM jobs WHERE email_id = ?", (email_id,)).fetchone()
+        attempts = (row["attempts"] if row else 0) + (1 if status == "retry" else 0)
+        if status == "retry" and attempts >= MAX_JOB_ATTEMPTS:
+            status, error = "needs_human", f"gave up after {attempts} tries: {error}"
+        conn.execute("""INSERT OR REPLACE INTO jobs (email_id, status, attempts, last_error, updated_at)
+                        VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)""",
+                     (email_id, status, attempts, error[:500]))
+    return status
+
+
+def get_jobs(status: str | None = None) -> list[dict]:
+    query = """SELECT j.*, e.subject, e.sender FROM jobs j LEFT JOIN emails e ON e.id = j.email_id"""
+    params: tuple = ()
+    if status:
+        query += " WHERE j.status = ?"
+        params = (status,)
+    with closing(_connect()) as conn:
+        return [dict(r) for r in conn.execute(query + " ORDER BY j.updated_at DESC", params)]
+
+
+def log_agent_run(email_id: str, step: int, agent: str, ok: bool, seconds: float, detail: str) -> None:
+    with closing(_connect()) as conn, conn:
+        conn.execute("""INSERT INTO agent_runs (email_id, step, agent, ok, seconds, detail)
+                        VALUES (?, ?, ?, ?, ?, ?)""",
+                     (email_id, step, agent, int(ok), round(seconds, 2), detail[:300]))
+
+
+def get_agent_runs(limit: int = 80) -> list[dict]:
+    with closing(_connect()) as conn:
+        rows = conn.execute("""SELECT r.*, e.subject FROM agent_runs r
+                               LEFT JOIN emails e ON e.id = r.email_id
+                               ORDER BY r.id DESC LIMIT ?""", (limit,)).fetchall()
+        return [dict(r) for r in rows]

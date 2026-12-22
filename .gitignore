@@ -13,3 +13,5 @@ __pycache__/
 
 # your private evaluation results (sample results are fine to share)
 eval/results_mine.csv
+
+autopilot.lock

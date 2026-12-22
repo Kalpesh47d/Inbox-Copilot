@@ -5,6 +5,7 @@ import streamlit as st
 
 import calendar_client
 import db
+import orchestrator
 import replies
 from agents.style import get_style
 from gmail_client import is_no_reply
@@ -53,11 +54,32 @@ if st.button("Fetch & triage new emails", type="primary"):
         bar.empty()
         st.error(str(error))
 
+# ---------------------------------------------------------------- Autopilot (manager agent)
+auto_col, dry_col, _ = st.columns([2, 2, 4])
+dry = dry_col.checkbox("Dry run (change nothing)", value=True,
+                       help="Shows what the agents would do. Untick it to let them save drafts and calendar events.")
+if auto_col.button("🤖 Run autopilot"):
+    bar = st.progress(0.0, text="Starting...")
+    try:
+        summary = orchestrator.run_autopilot(
+            lambda i, total, label: bar.progress(i / total, text=f"{i}/{total} · {label[:60]}"),
+            dry_run=dry)
+        bar.empty()
+        if summary["stopped"]:
+            st.error(f"Stopped early: {summary['stopped']}")
+        st.success(f"Handled {summary['processed']} email(s): {summary.get('done', 0)} done, "
+                   f"{summary.get('needs_human', 0)} need you, {summary.get('retry', 0)} will retry."
+                   + (" (dry run: nothing was changed)" if dry else ""))
+    except Exception as error:
+        bar.empty()
+        st.error(str(error))
+
 pending = db.get_actions("pending")
 open_drafts = db.get_replies("draft")
-inbox_tab, actions_tab, replies_tab, history_tab, labels_tab = st.tabs(
+needs_human = db.get_jobs("needs_human")
+inbox_tab, actions_tab, replies_tab, history_tab, labels_tab, agents_tab = st.tabs(
     ["📥 Inbox", f"⚡ Pending actions ({len(pending)})", f"✍️ Replies ({len(open_drafts)})",
-     "🗂️ History", "🧪 Labels & accuracy"])
+     "🗂️ History", "🧪 Labels & accuracy", f"🤖 Agent log ({len(needs_human)} need you)"])
 
 
 def reply_editor(email_id: str, key: str) -> None:
@@ -196,7 +218,7 @@ with actions_tab:
                           "time": time_clean}
                 db.update_action(aid, **fields)
                 try:
-                    result = calendar_client.execute({**a, **fields})
+                    result = calendar_client.execute({**a, **fields}, restore=True)
                     db.update_action(aid, status="done", result=result)
                     st.toast(f"Done: {fields['title']}")
                 except Exception as error:
@@ -282,3 +304,21 @@ with labels_tab:
         st.markdown(report.read_text(encoding="utf-8"), unsafe_allow_html=True)
     else:
         st.caption("No report yet. Run the command above in the VS Code terminal.")
+
+
+# ---------------------------------------------------------------- Agent log (autopilot)
+with agents_tab:
+    if needs_human:
+        st.subheader("Needs you")
+        for j in needs_human:
+            st.warning(f"**{j['subject'] or j['email_id']}**  \n{j['last_error']}")
+    st.subheader("Recent agent steps")
+    st.caption("Every step the manager and the agents took, newest first.")
+    runs = db.get_agent_runs()
+    if not runs:
+        st.info("No autopilot runs yet.")
+    for r in runs:
+        icon = "✅" if r["ok"] else "❌"
+        st.markdown(f"{icon} `{r['agent']}` · step {r['step']} · {r['seconds']}s · "
+                    f"*{(r['subject'] or '')[:50]}*  \n<small>{r['detail']}</small>",
+                    unsafe_allow_html=True)
