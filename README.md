@@ -163,12 +163,12 @@ check_mail.py    debug helper: where did that email go?
 **Done**
 - Triage, actions, style and reply agents, a Streamlit app, and an evaluation suite (Phases 1-6).
 - **Autopilot:** a manager agent routes each email, agents message each other (reply ⇄ reviewer), and every failure has a defined outcome. Tested with fake and real mail, including scams, prompt injection, hard-wrapped emails and duplicate emails.
+- **Scheduled:** a Windows task (`InboxCopilotAutopilot`) runs `orchestrator.py --unattended` every 15 minutes and logs to `autopilot.log`. It never opens a browser; if Google sign-in expires it logs a clear message instead.
 - Live-verified: Gmail drafts saved in the right thread, Calendar events created once (duplicate-proof), nothing sent.
 
 **Remaining**
-- **Scheduling:** autopilot runs only when you start it. For hands-off use, run `python orchestrator.py` every ~15 minutes (e.g. Windows Task Scheduler).
 - **You still press Send,** by design. Read drafts first: the reviewer is a 4B model and misses some invented claims (e.g. "it runs fine on X" when only you know).
-- **Action extraction is still the weakest part** (60% precision / 69% recall on the original benchmark; not re-measured since the date/time checks were added). Next: re-run `python -m eval.run_eval`.
+- **Action extraction is still the weakest part:** 67% precision / 77% recall, 5 invented actions on the benchmark (up from 60% / 69% / 6 before the code checks for dates and times). The gain is within the ±5-point run-to-run noise, so treat it as "not worse, probably better".
 - **The manager is only measured by example,** not by a labelled routing benchmark.
 - Duplicates are caught only for the same title on the same day; differently worded copies of one event can still create two events.
 - Learn priorities from 👍/👎 feedback, a daily Telegram brief, and an MCP server for the Gmail tools.

@@ -36,6 +36,10 @@ def get_credentials() -> Credentials:
             creds = None  # refresh token revoked or expired: sign in again
 
     if not creds or not creds.valid:
+        if os.getenv("AUTOPILOT_NONINTERACTIVE"):  # scheduled run: nobody is there to click in a browser
+            from agents.errors import FatalError
+            raise FatalError("Google sign-in has expired. Run `python orchestrator.py --dry-run` "
+                             "once by hand to sign in again.")
         flow = InstalledAppFlow.from_client_secrets_file("credentials.json", SCOPES)
         creds = flow.run_local_server(port=0, prompt="consent select_account",
                                       login_hint=GMAIL_ADDRESS or None)

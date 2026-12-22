@@ -16,7 +16,9 @@ Run:  python orchestrator.py --dry-run     (decide and print, change nothing)
 import argparse
 import os
 import re
+import sys
 import time
+import traceback
 from collections import Counter
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -39,6 +41,7 @@ from gmail_client import create_draft, get_service, list_inbox, read_body
 from llm import check_ollama
 from replies import ensure_style
 
+LOG_PATH = Path(__file__).resolve().parent / "autopilot.log"
 LOCK_PATH = Path(__file__).resolve().parent / "autopilot.lock"
 SLEEP = time.sleep  # tests replace this so retries don't really wait
 RETRY_WAITS = (2, 5)  # seconds before 2nd and 3rd try of a transient failure
@@ -108,6 +111,12 @@ def _body(state: EmailState, ctx: Ctx) -> str:
     return state.body
 
 
+def _send(state: EmailState, ctx: Ctx, sender: str, to: str, kind: str, content: str) -> None:
+    """One agent talks to another. Kept on the shared state AND written to the trace, so it is visible."""
+    state.messages.append(AgentMessage(sender, to, kind, content))
+    _log(state, ctx, "msg", True, time.time(), f"{sender} -> {to} ({kind}): {content}")
+
+
 def _facts(state: EmailState) -> str:
     """What the actions agent told the reply agent (an agent-to-agent message)."""
     context = [m.content for m in state.messages if m.to == "reply" and m.kind == "context"]
@@ -132,8 +141,7 @@ def _do_actions(state: EmailState, ctx: Ctx):
         db.save_actions(e["id"], found)
     if found:  # tell the reply agent what was found, so a reply can confirm it
         lines = "; ".join(f"{a.type} '{a.title}' {a.date} {a.time}".strip() for a in found)
-        state.messages.append(AgentMessage("actions", "reply", "context",
-                                           f"Facts found in the email: {lines}."))
+        _send(state, ctx, "actions", "reply", "context", f"Facts found in the email: {lines}.")
     return found  # [] means "ran fine, found nothing"; only None counts as a failure
 
 
@@ -160,7 +168,7 @@ def _do_review(state: EmailState, ctx: Ctx):
     if review:
         state.review = review
         if not review.approved:  # agent-to-agent: the reviewer talks back to the writer
-            state.messages.append(AgentMessage("reviewer", "reply", "feedback", review.feedback))
+            _send(state, ctx, "reviewer", "reply", "feedback", review.feedback)
     return review
 
 
@@ -219,8 +227,7 @@ def process_email(state: EmailState, ctx: Ctx) -> None:
         sequence = [choice]
         if choice == "reply" and "actions" in options:
             # Agent-to-agent request: the reply agent needs the dates before it writes anything.
-            state.messages.append(AgentMessage("reply", "actions", "request",
-                                               "I need meeting/deadline facts before replying."))
+            _send(state, ctx, "reply", "actions", "request", "I need meeting/deadline facts before replying.")
             sequence = ["actions", "reply"]
         for agent in sequence:
             if run_step(state, ctx, agent, lambda a=agent: AGENTS[a](state, ctx),
@@ -308,12 +315,16 @@ def outcome(state: EmailState, dry_run: bool = False) -> tuple[str, str]:
 
 # --------------------------------------------------------------------------- the run
 
+class AlreadyRunning(RuntimeError):
+    """Another autopilot run holds the lock. Not an error when scheduled: the next run will catch up."""
+
+
 @contextmanager
 def single_instance(path: Path = None):
     """Only one real run at a time: two runs at once would both draft a reply to the same email."""
     path = path or LOCK_PATH
     if path.exists() and time.time() - path.stat().st_mtime < LOCK_STALE_MINUTES * 60:
-        raise RuntimeError("Another autopilot run is in progress (autopilot.lock). "
+        raise AlreadyRunning("Another autopilot run is in progress (autopilot.lock). "
                            f"If that is wrong, delete the file or wait {LOCK_STALE_MINUTES} minutes.")
     path.write_text(str(os.getpid()))
     try:
@@ -325,7 +336,7 @@ def single_instance(path: Path = None):
 def recent_new_emails(service) -> list[dict]:
     """New emails from the last few days that autopilot has not handled yet."""
     oldest_ms = (time.time() - AUTOPILOT_MAX_AGE_DAYS * 86400) * 1000
-    return [e for e in list_inbox(service, AUTOPILOT_FETCH_COUNT)
+    return [e for e in list_inbox(service, AUTOPILOT_FETCH_COUNT, db.handled_ids())
             if e["timestamp"] >= oldest_ms and db.job_should_run(e["id"])]
 
 
@@ -368,12 +379,33 @@ def _run(progress, dry_run: bool) -> dict:
             "stopped": stopped, **stats}
 
 
-if __name__ == "__main__":
+def main() -> int:
     parser = argparse.ArgumentParser(description="Inbox Copilot autopilot")
     parser.add_argument("--dry-run", action="store_true",
                         help="decide and print only: no database, Gmail or Calendar changes")
+    parser.add_argument("--unattended", action="store_true",
+                        help="for the scheduler: write to autopilot.log, never open a browser")
     args = parser.parse_args()
-    summary = run_autopilot(dry_run=args.dry_run)
-    print("\nSummary:", summary)
+    if args.unattended:
+        os.environ["AUTOPILOT_NONINTERACTIVE"] = "1"
+        sys.stdout = sys.stderr = open(LOG_PATH, "a", buffering=1, encoding="utf-8")  # pythonw has no console
+    print(f"\n=== autopilot {datetime.now():%Y-%m-%d %H:%M:%S}{' (dry run)' if args.dry_run else ''} ===")
+    try:
+        summary = run_autopilot(dry_run=args.dry_run)
+    except AlreadyRunning as error:
+        print(f"skipped: {error}")
+        return 0
+    except Exception as error:  # noqa: BLE001 - always leave a readable line in the log
+        print(f"AUTOPILOT FAILED: {type(error).__name__}: {error}")
+        if not isinstance(error, FatalError):
+            traceback.print_exc()
+        return 1
+    print("Summary:", summary)
     if summary["stopped"]:
         print(f"RUN STOPPED EARLY: {summary['stopped']}")
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -25,12 +25,16 @@ def _header(headers: list[dict], name: str) -> str:
     return next((h["value"] for h in headers if h["name"].lower() == name.lower()), "")
 
 
-def list_inbox(service: Any, count: int) -> list[dict[str, Any]]:
-    """Newest inbox emails (metadata only). Uses the INBOX label: no search-index delay."""
+def list_inbox(service: Any, count: int, skip_ids: frozenset | set = frozenset()) -> list[dict[str, Any]]:
+    """Newest inbox emails (metadata only). Uses the INBOX label: no search-index delay.
+
+    skip_ids: emails already handled; their metadata is not downloaded."""
     resp = service.users().messages().list(userId="me", labelIds=["INBOX"],
                                            maxResults=count).execute()
     emails = []
     for m in resp.get("messages", []):
+        if m["id"] in skip_ids:
+            continue
         msg = service.users().messages().get(
             userId="me", id=m["id"], format="metadata",
             metadataHeaders=["From", "Subject", "Date"]).execute()

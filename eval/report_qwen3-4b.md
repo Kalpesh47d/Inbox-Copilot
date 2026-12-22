@@ -1,6 +1,6 @@
 # Inbox Copilot evaluation
 
-Model: `qwen3:4b` · Run: 20 Oct 2026 18:15 · Machine: local Ollama
+Model: `qwen3:4b` · Run: 22 Dec 2026 15:41 · Machine: local Ollama
 
 ## Public sample set (30 emails)
 
@@ -12,10 +12,10 @@ Model: `qwen3:4b` · Run: 20 Oct 2026 18:15 · Machine: local Ollama
 | Important (P4-5) precision / recall / F1 | 93% / 100% / **96%** |
 | Category accuracy | **93%** |
 | Phishing detected (recall) / false alarms | **100%** / 0 |
-| Actions precision / recall | 60% / 69% |
-| Wrong (invented) actions | 6 |
+| Actions precision / recall | 67% / 77% |
+| Wrong (invented) actions | 5 |
 | Invalid model outputs (after retry) | 0 |
-| Avg / p95 time per email | 7.7s / 12.7s |
+| Avg / p95 time per email | 11.4s / 12.2s |
 
 <details><summary>Mistakes</summary>
 

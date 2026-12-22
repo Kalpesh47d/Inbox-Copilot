@@ -243,6 +243,14 @@ def job_should_run(email_id: str) -> bool:
     return row is None or (row["status"] == "retry" and row["attempts"] < MAX_JOB_ATTEMPTS)
 
 
+def handled_ids() -> set[str]:
+    """Emails autopilot is finished with (done, parked for a human, or out of retries)."""
+    with closing(_connect()) as conn:
+        rows = conn.execute("SELECT email_id, status, attempts FROM jobs").fetchall()
+    return {r["email_id"] for r in rows
+            if r["status"] != "retry" or r["attempts"] >= MAX_JOB_ATTEMPTS}
+
+
 def record_job(email_id: str, status: str, error: str = "") -> str:
     """Save the outcome. Too many failed tries turns 'retry' into 'needs_human'. Returns the final status."""
     with closing(_connect()) as conn, conn:

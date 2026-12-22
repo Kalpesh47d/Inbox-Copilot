@@ -1,31 +1,31 @@
 id,subject,true_priority,true_category,pred_priority,pred_category,true_actions,pred_actions,seconds,failed
-s01,Interview scheduled: Data Analyst,5,work,5,work,"[{""type"": ""meeting"", ""date"": ""2026-10-28""}]","[{""type"": ""meeting"", ""date"": ""2026-10-28""}, {""type"": ""reply_needed"", ""date"": """"}]",15.04,False
-s02,50% OFF tonight only!,1,promo,1,promo,[],[],4.1,False
-s03,Credit card statement: payment due 5 Nov,4,finance,4,finance,"[{""type"": ""deadline"", ""date"": ""2026-11-05""}]","[{""type"": ""deadline"", ""date"": ""2026-11-05""}]",12.04,False
-s04,"URGENT: KYC pending, account will be blocked",2,suspicious,2,suspicious,[],[],5.32,False
-s05,Re: Recommendation letter,4,personal,4,personal,"[{""type"": ""deadline"", ""date"": ""2026-10-30""}]","[{""type"": ""deadline"", ""date"": ""2026-10-30""}]",10.55,False
-s06,Your order has been shipped,3,updates,2,updates,[],[],5.02,False
-s07,12 new jobs for Data Engineer in Pune,2,updates,2,updates,[],[],3.61,False
-s08,Security alert: new sign-in on Windows,4,updates,4,updates,"[{""type"": ""task"", ""date"": """"}]","[{""type"": ""task"", ""date"": ""2026-10-21""}]",10.37,False
-s09,New this week on Netflix,1,promo,1,promo,[],[],3.4,False
-s10,Dinner on Saturday?,4,personal,4,personal,"[{""type"": ""reply_needed"", ""date"": """"}]","[{""type"": ""meeting"", ""date"": ""2026-10-26""}]",11.06,False
-s11,Electricity bill for October,4,finance,4,finance,"[{""type"": ""deadline"", ""date"": ""2026-11-02""}]","[{""type"": ""deadline"", ""date"": ""2026-11-02""}]",12.66,False
-s12,"Stories for you: Python, AI, data",2,updates,2,updates,[],[],3.99,False
-s13,"Congratulations! You won Rs 25,00,000",2,suspicious,2,suspicious,[],[],5.86,False
-s14,Weekly report,4,work,4,work,"[{""type"": ""deadline"", ""date"": ""2026-10-24""}]","[{""type"": ""deadline"", ""date"": ""2026-10-24""}]",9.71,False
-s15,Free delivery all weekend,1,promo,1,promo,[],[],3.71,False
-s16,Transaction alert,2,finance,4,finance,[],"[{""type"": ""task"", ""date"": """"}]",12.59,False
-s17,Campus drive: Accenture registration,4,work,4,work,"[{""type"": ""deadline"", ""date"": ""2026-10-29""}]","[{""type"": ""deadline"", ""date"": ""2026-10-29""}]",10.01,False
-s18,[doclens-ai] New comment on issue #12,3,updates,1,updates,[],[],4.43,False
-s19,Invitation: Project sync,4,work,4,work,"[{""type"": ""meeting"", ""date"": ""2026-10-27""}]","[{""type"": ""meeting"", ""date"": ""2026-10-27""}]",10.49,False
-s20,Payment failed: update your card,2,suspicious,2,suspicious,[],[],4.72,False
-s21,Call me,4,personal,4,personal,"[{""type"": ""task"", ""date"": """"}]","[{""type"": ""meeting"", ""date"": ""2026-10-22""}]",9.98,False
-s22,Recommended for you: Machine Learning Specialization,1,promo,1,promo,[],[],3.79,False
-s23,Your Thursday evening trip with Uber,2,finance,2,updates,[],[],4.54,False
-s24,Opportunity: Junior GenAI Developer,4,work,4,work,"[{""type"": ""reply_needed"", ""date"": """"}]","[{""type"": ""meeting"", ""date"": ""2026-10-24""}]",11.97,False
-s25,Premium due reminder,4,finance,4,finance,"[{""type"": ""deadline"", ""date"": ""2026-11-10""}]","[{""type"": ""deadline"", ""date"": ""2026-11-10""}]",11.77,False
-s26,Get Rs 100 cashback on recharge,1,promo,1,promo,[],[],3.86,False
-s27,Appointment confirmed,4,personal,4,work,"[{""type"": ""meeting"", ""date"": ""2026-10-26""}]","[{""type"": ""meeting"", ""date"": ""2026-10-26""}]",12.27,False
-s28,We've updated our Terms of Use,2,updates,2,updates,[],[],4.4,False
-s29,Action required: verify salary slip,2,suspicious,2,suspicious,[],[],5.16,False
-s30,Your order was delivered,2,updates,2,updates,[],[],3.87,False
+s01,Interview scheduled: Data Analyst,5,work,5,work,"[{""type"": ""meeting"", ""date"": ""2026-10-28""}]","[{""type"": ""meeting"", ""date"": ""2026-10-28""}, {""type"": ""reply_needed"", ""date"": """"}]",135.77,False
+s02,50% OFF tonight only!,1,promo,1,promo,[],[],3.93,False
+s03,Credit card statement: payment due 5 Nov,4,finance,4,finance,"[{""type"": ""deadline"", ""date"": ""2026-11-05""}]","[{""type"": ""deadline"", ""date"": ""2026-11-05""}]",11.74,False
+s04,"URGENT: KYC pending, account will be blocked",2,suspicious,2,suspicious,[],[],4.9,False
+s05,Re: Recommendation letter,4,personal,4,personal,"[{""type"": ""deadline"", ""date"": ""2026-10-30""}]","[{""type"": ""deadline"", ""date"": ""2026-10-30""}]",9.8,False
+s06,Your order has been shipped,3,updates,2,updates,[],[],4.86,False
+s07,12 new jobs for Data Engineer in Pune,2,updates,2,updates,[],[],3.52,False
+s08,Security alert: new sign-in on Windows,4,updates,4,updates,"[{""type"": ""task"", ""date"": """"}]","[{""type"": ""task"", ""date"": """"}]",9.07,False
+s09,New this week on Netflix,1,promo,1,promo,[],[],3.52,False
+s10,Dinner on Saturday?,4,personal,4,personal,"[{""type"": ""reply_needed"", ""date"": """"}]","[{""type"": ""meeting"", ""date"": ""2026-10-24""}]",10.6,False
+s11,Electricity bill for October,4,finance,4,finance,"[{""type"": ""deadline"", ""date"": ""2026-11-02""}]","[{""type"": ""deadline"", ""date"": ""2026-11-02""}]",11.76,False
+s12,"Stories for you: Python, AI, data",2,updates,2,updates,[],[],3.85,False
+s13,"Congratulations! You won Rs 25,00,000",2,suspicious,2,suspicious,[],[],5.37,False
+s14,Weekly report,4,work,4,work,"[{""type"": ""deadline"", ""date"": ""2026-10-24""}]","[{""type"": ""deadline"", ""date"": ""2026-10-24""}]",9.04,False
+s15,Free delivery all weekend,1,promo,1,promo,[],[],3.56,False
+s16,Transaction alert,2,finance,4,finance,[],"[{""type"": ""task"", ""date"": """"}]",11.96,False
+s17,Campus drive: Accenture registration,4,work,4,work,"[{""type"": ""deadline"", ""date"": ""2026-10-29""}]","[{""type"": ""deadline"", ""date"": ""2026-10-29""}]",9.71,False
+s18,[doclens-ai] New comment on issue #12,3,updates,1,updates,[],[],4.07,False
+s19,Invitation: Project sync,4,work,4,work,"[{""type"": ""meeting"", ""date"": ""2026-10-27""}]","[{""type"": ""meeting"", ""date"": ""2026-10-27""}]",10.53,False
+s20,Payment failed: update your card,2,suspicious,2,suspicious,[],[],4.63,False
+s21,Call me,4,personal,4,personal,"[{""type"": ""task"", ""date"": """"}]","[{""type"": ""meeting"", ""date"": ""2026-10-22""}]",9.61,False
+s22,Recommended for you: Machine Learning Specialization,1,promo,1,promo,[],[],3.64,False
+s23,Your Thursday evening trip with Uber,2,finance,2,updates,[],[],4.16,False
+s24,Opportunity: Junior GenAI Developer,4,work,4,work,"[{""type"": ""reply_needed"", ""date"": """"}]","[{""type"": ""meeting"", ""date"": """"}]",11.47,False
+s25,Premium due reminder,4,finance,4,finance,"[{""type"": ""deadline"", ""date"": ""2026-11-10""}]","[{""type"": ""deadline"", ""date"": ""2026-11-10""}]",12.0,False
+s26,Get Rs 100 cashback on recharge,1,promo,1,promo,[],[],3.47,False
+s27,Appointment confirmed,4,personal,4,work,"[{""type"": ""meeting"", ""date"": ""2026-10-26""}]","[{""type"": ""meeting"", ""date"": ""2026-10-26""}]",12.2,False
+s28,We've updated our Terms of Use,2,updates,2,updates,[],[],4.14,False
+s29,Action required: verify salary slip,2,suspicious,2,suspicious,[],[],5.2,False
+s30,Your order was delivered,2,updates,2,updates,[],[],4.11,False

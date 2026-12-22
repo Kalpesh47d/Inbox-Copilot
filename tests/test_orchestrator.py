@@ -57,7 +57,7 @@ class FakeWorld:
         monkeypatch.setattr(orchestrator, "AUTO_DRAFTS", True)
         monkeypatch.setattr(orchestrator, "check_ollama", lambda: None)
         monkeypatch.setattr(orchestrator, "get_service", lambda: None)
-        monkeypatch.setattr(orchestrator, "list_inbox", lambda s, n: [PERSON])
+        monkeypatch.setattr(orchestrator, "list_inbox", lambda s, n, skip=(): [PERSON])
         monkeypatch.setattr(orchestrator, "read_body", lambda s, i: BODY)
         monkeypatch.setattr(orchestrator, "ensure_style", lambda s: StyleProfile())
         monkeypatch.setattr(orchestrator, "create_draft", self._create_draft)
@@ -107,7 +107,13 @@ def test_manager_routes_and_agents_talk(monkeypatch, tmp_path):
     assert w.events and w.events[0][1] == orchestrator._event_id("Attend interview", FUTURE)
     assert db.get_actions("done")[0]["title"] == "Attend interview"
     assert db.get_jobs("done")[0]["email_id"] == "m1"
-    assert [r["agent"] for r in reversed(db.get_agent_runs())][:3] == ["triage", "router", "actions"]
+    trace = [(r["agent"], r["detail"]) for r in reversed(db.get_agent_runs())]
+    assert [a for a, _ in trace][:5] == ["triage", "router", "msg", "msg", "actions"]  # a message is logged as it is sent
+    # the agents' conversation is in the trace: the request, then the facts, then the reviewer's correction
+    talk = [d for a, d in trace if a == "msg"]
+    assert talk[0].startswith("reply -> actions (request)")
+    assert any(d.startswith("actions -> reply (context)") for d in talk)
+    assert any(d.startswith("reviewer -> reply (feedback)") and "9999" in d for d in talk)
 
 
 def test_scam_gets_no_actions_and_no_reply(monkeypatch, tmp_path):
@@ -349,7 +355,7 @@ def test_invented_time_is_removed_but_real_times_are_kept():
 def test_old_emails_are_ignored_and_a_second_run_is_blocked(monkeypatch, tmp_path):
     w = FakeWorld(monkeypatch, tmp_path, triage=[])
     day_ms = 86400 * 1000
-    monkeypatch.setattr(orchestrator, "list_inbox", lambda s, n: [dict(PERSON, timestamp=PERSON["timestamp"] - 9 * day_ms)])
+    monkeypatch.setattr(orchestrator, "list_inbox", lambda s, n, skip=(): [dict(PERSON, timestamp=PERSON["timestamp"] - 9 * day_ms)])
     assert run()["processed"] == 0 and w.calls == []          # 9 days old: never drafted
     (tmp_path / "autopilot.lock").write_text("1234")           # another run is in progress
     with pytest.raises(RuntimeError, match="in progress"):
@@ -360,7 +366,7 @@ def test_old_emails_are_ignored_and_a_second_run_is_blocked(monkeypatch, tmp_pat
 
 def test_lock_is_released_after_a_run(monkeypatch, tmp_path):
     FakeWorld(monkeypatch, tmp_path, triage=[])
-    monkeypatch.setattr(orchestrator, "list_inbox", lambda s, n: [])
+    monkeypatch.setattr(orchestrator, "list_inbox", lambda s, n, skip=(): [])
     run()
     assert not (tmp_path / "autopilot.lock").exists()
 
@@ -406,3 +412,30 @@ def test_deleted_event_stays_deleted_for_autopilot_but_manual_approve_restores_i
     assert "update" not in calls
     assert calendar_client.execute(ACTION, restore=True) == "https://cal/restored"
     assert calendar_client.event_id_for("Interview!", "2026-12-23") == calendar_client.event_id_for("interview", "2026-12-23")
+
+
+def test_unattended_run_never_opens_a_browser(monkeypatch, tmp_path):
+    import google_auth
+    monkeypatch.setattr(google_auth, "TOKEN_PATH", str(tmp_path / "missing.json"))
+    monkeypatch.setenv("AUTOPILOT_NONINTERACTIVE", "1")
+    with pytest.raises(FatalError, match="sign-in has expired"):
+        google_auth.get_credentials()
+
+
+def test_main_exit_codes(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(sys, "argv", ["orchestrator.py", "--dry-run"])
+    monkeypatch.setattr(orchestrator, "run_autopilot", lambda dry_run=False: {"processed": 0, "left": 0, "stopped": ""})
+    assert orchestrator.main() == 0
+    monkeypatch.setattr(orchestrator, "run_autopilot", lambda dry_run=False: {"processed": 1, "left": 4, "stopped": "ollama down"})
+    assert orchestrator.main() == 2                       # the scheduler shows this run as failed
+    def locked(dry_run=False):
+        raise orchestrator.AlreadyRunning("busy")
+    monkeypatch.setattr(orchestrator, "run_autopilot", locked)
+    assert orchestrator.main() == 0                       # a busy lock is normal, not a failure
+
+
+def test_handled_emails_are_not_downloaded_again(monkeypatch, tmp_path):
+    monkeypatch.setattr(db, "DB_PATH", str(tmp_path / "t.db"))
+    db.init_db()
+    db.record_job("a", "done"); db.record_job("b", "retry"); db.record_job("c", "needs_human")
+    assert db.handled_ids() == {"a", "c"}                 # 'b' is still waiting for a retry
