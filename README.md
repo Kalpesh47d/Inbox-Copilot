@@ -1,6 +1,6 @@
 # 📬 Inbox Copilot
 
-**A multi-agent Gmail assistant that runs on a local LLM. It ranks your email, turns it into calendar events, and drafts replies in your style. Nothing happens until you approve it.**
+**A multi-agent Gmail assistant that runs on a local LLM. It ranks your email, turns it into calendar events, and drafts replies in your style. It never sends an email by itself: it only saves drafts, and you press Send.**
 
 Runs entirely on a laptop GPU (GTX 1650, 4 GB) with `qwen3:4b` via [Ollama](https://ollama.com). No email content is sent to a cloud AI.
 
@@ -101,8 +101,8 @@ triage → manager picks → actions → manager picks → reply ⇄ reviewer �
 **Prerequisites:** Python 3.11+, [Ollama](https://ollama.com), and a Google Cloud project with the **Gmail API** and **Google Calendar API** enabled. Download its OAuth client as `credentials.json`.
 
 ```powershell
-git clone https://github.com/<your-username>/inbox-copilot.git
-cd inbox-copilot
+git clone https://github.com/Kalpesh47d/Inbox-Copilot.git
+cd Inbox-Copilot
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
@@ -179,4 +179,4 @@ Python · Ollama (qwen3:4b) · Pydantic · Streamlit · SQLite · Gmail API · G
 
 ---
 
-Built by **Kalpesh** · B.Tech CSE (AI/ML) · PG-DBDA, C-DAC · [LinkedIn](https://www.linkedin.com/in/<your-profile>) · [GitHub](https://github.com/<your-username>)
+Built by **Kalpesh** · B.Tech CSE (AI/ML) · PG-DBDA, C-DAC · [LinkedIn](https://www.linkedin.com/in/kalpesh-deshpande/) · [GitHub](https://github.com/Kalpesh47d)
