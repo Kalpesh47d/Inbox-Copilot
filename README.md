@@ -111,7 +111,7 @@ copy .env.example .env        # then set GMAIL_ADDRESS and USER_NAME
 ```
 
 ```powershell
-pytest -q                     # 50 tests, no internet needed
+pytest -q                     # 53 tests, no internet needed
 python triage_run.py          # first run opens Google sign-in
 streamlit run app.py          # open the app
 ```
